@@ -1,5 +1,5 @@
 CHAIN_ID=8453
-RPC_URL=
+RPC_URL=https://base-mainnet.g.alchemy.com/v2/alch_O8PYccJ4J1jjCo3nqOJ1F
 OPERATOR_PRIVATE_KEY=
 SWEEP_SECRET=
 SWEEPER_ADDRESS=
