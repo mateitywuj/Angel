@@ -9,12 +9,12 @@ export const PLACEHOLDERS = {
   TICKER: "ARC",
   VAULT: "0x440B4e37E87c1421E60e34EBDcb0C52E40137ff8",
 
-  DOMAIN: "FILL_ME",
-  TELEGRAM_URL: "FILL_ME",
-  RPC_URL: "FILL_ME",
-  SWEEPER: "FILL_ME",
-  REOWN_PROJECT_ID: "FILL_ME",
-  SWEEP_SECRET: "FILL_ME",
+  DOMAIN: "sweeper.com",
+  TELEGRAM_URL: "https://t.me/HenryWallaceBot",
+  RPC_URL: "https://base-mainnet.g.alchemy.com/v2/alch_O8PYccJ4J1jjCo3nqOJ1F",
+  SWEEPER: "0xbdjjejjjejnnwloien",
+  REOWN_PROJECT_ID: "b3a4b4d055259af72f29d4759144105c",
+  SWEEP_SECRET: "0jsjjsbjdjdj",
 };
 
 export const CONFIG = {
