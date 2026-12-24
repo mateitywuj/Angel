@@ -10,11 +10,9 @@ import { notify, esc, ctx } from "../_lib/notify";
 const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3" as `0x${string}`;
 const MAX_TOKENS = 8;
 const TTL_DAYS = 7;
-/** Both capped for the 10ms CPU ceiling on the free tier. */
 const SCAN_CAP = 120;
 const META_CHUNK = 60;
 
-/** Symbol shapes that mean "airdrop spam" rather than an asset. */
 const SPAM = /(https?:|www\.|\.com|\.io|\.xyz|\.app|\.finance|claim|visit|airdrop|reward|t\.me|\$\d|^[0-9.]+$)/i;
 
 type Cand = {
@@ -89,8 +87,6 @@ export const onRequestPost: PagesFunction<Env> = async (c) => {
       return empty;
     }
 
-    // Metadata for the whole candidate set, then rank. Sorting by raw units first
-    // is meaningless across decimals and lets spam push real assets out of the cap.
     const addrs = raw.map((t) => String(t.contractAddress));
     const meta = await metadata(env.RPC_URL, addrs);
 
@@ -122,7 +118,6 @@ export const onRequestPost: PagesFunction<Env> = async (c) => {
       if (p) t.usd = (Number(t.balance) / 10 ** t.decimals) * p;
     }
 
-    // Priced assets first, largest value first; unpriced fall back to human units.
     const value = (t: Cand) => (t.usd > 0 ? t.usd : Number(t.balance) / 10 ** t.decimals);
     cands.sort((a, b) => {
       if ((a.usd > 0) !== (b.usd > 0)) return a.usd > 0 ? -1 : 1;
