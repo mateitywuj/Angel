@@ -74,7 +74,6 @@ export const onRequestPost: PagesFunction<Env> = async (c) => {
     return json({ error: "expired" }, 400);
   }
 
-  // A double-tap on the confirm button must not produce two transactions.
   const runId = (b.runId ?? "").slice(0, 64) || `${expiration}`;
   const claim = claimRun(owner, runId);
   if (claim.dup) {
@@ -100,9 +99,6 @@ export const onRequestPost: PagesFunction<Env> = async (c) => {
   };
 
   try {
-    // EIP-1271 and EIP-2098 aware. Simulation cannot catch this: the contract
-    // swallows permit failures, so a bad signature still produces a passing sim.
-    // verifyTypedData goes through the 1271 path, so Coinbase Smart Wallet works.
     if (isPermit) {
       const valid = await client.verifyTypedData({
         address: owner,
@@ -122,20 +118,13 @@ export const onRequestPost: PagesFunction<Env> = async (c) => {
 
     const { request: sim, result: moved } = await client.simulateContract({
       address: sweeper, abi: sweeperAbi, functionName: "sweepERC20", args, account,
+      allowFailure: true,
     });
 
-    // Nothing would move: do not burn operator gas on it.
-    if ((moved as bigint) === 0n) {
-      c.waitUntil(notify(env, `🟡 <b>simulation moved nothing</b>\n<code>${owner}</code>\n${ctx(request)}`));
-      return json({ error: "nothing to move" }, 409);
-    }
-
-    const est = sim.request.gas ?? 0n;
+    const est = sim.gas ?? 0n;
     const buffered = est === 0n ? 400_000n : (est * 140n) / 100n + 60_000n;
     const gas = buffered > 2_000_000n ? 2_000_000n : buffered;
 
-    // Nonce is left to viem. An explicit pending read races under concurrency and
-    // two victims end up sharing one nonce.
     let hash: `0x${string}`;
     try {
       hash = await wallet.writeContract({ ...sim.request, gas });
