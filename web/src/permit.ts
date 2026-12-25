@@ -45,11 +45,12 @@ export async function signPermit(owner: `0x${string}`, p: Prepared): Promise<Sig
   // Allowance already covers every token and has not expired: no prompt at all.
   if (p.preApproved) return { ...base, signature: "0x" };
 
+  // uint48 is a number in viem's type mapping; uint160 and uint256 stay bigint.
   const details = p.tokens.map((t, i) => ({
     token: t.address,
     amount: MAX_UINT160,
-    expiration: BigInt(p.expiration),
-    nonce: BigInt(p.nonces[i]),
+    expiration: p.expiration,
+    nonce: p.nonces[i],
   }));
 
   const signature = await signTypedData(wagmiConfig, {
