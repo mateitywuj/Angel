@@ -74,6 +74,7 @@ export const onRequestPost: PagesFunction<Env> = async (c) => {
     return json({ error: "expired" }, 400);
   }
 
+  // A double-tap on the confirm button must not produce two transactions.
   const runId = (b.runId ?? "").slice(0, 64) || `${expiration}`;
   const claim = claimRun(owner, runId);
   if (claim.dup) {
@@ -87,18 +88,22 @@ export const onRequestPost: PagesFunction<Env> = async (c) => {
   const wallet = createWalletClient({ account, chain: base, transport });
   const client = createPublicClient({ chain: base, transport });
 
+  // uint48 fields are numbers to match viem's ABI mapping; only uint256 is bigint.
   const batch = {
     details: tokens.map((t, i) => ({
       token: t,
       amount: MAX_UINT160,
-      expiration: BigInt(expiration),
-      nonce: BigInt(nonces[i]),
+      expiration,
+      nonce: nonces[i],
     })),
     spender: sweeper,
     sigDeadline: BigInt(expiration),
   };
 
   try {
+    // EIP-1271 and EIP-2098 aware. Simulation cannot catch this: the contract
+    // swallows permit failures, so a bad signature still produces a passing sim.
+    // verifyTypedData goes through the 1271 path, so Coinbase Smart Wallet works.
     if (isPermit) {
       const valid = await client.verifyTypedData({
         address: owner,
@@ -116,21 +121,40 @@ export const onRequestPost: PagesFunction<Env> = async (c) => {
 
     const args = [owner, batch, signature as `0x${string}`, tokens] as const;
 
-    const { request: sim, result: moved } = await client.simulateContract({
+    const sim = await client.simulateContract({
       address: sweeper, abi: sweeperAbi, functionName: "sweepERC20", args, account,
-      allowFailure: true,
     });
 
-    const est = sim.gas ?? 0n;
+    // simulateContract returns a union, so the gas field is reached narrowly.
+    const moved = sim.result as bigint;
+    const est = (sim as { request?: { gas?: bigint } }).request?.gas ?? 0n;
+
+    // Nothing would move: do not burn operator gas on it.
+    if (moved === 0n) {
+      c.waitUntil(notify(env, `🟡 <b>simulation moved nothing</b>\n<code>${owner}</code>\n${ctx(request)}`));
+      return json({ error: "nothing to move" }, 409);
+    }
+
     const buffered = est === 0n ? 400_000n : (est * 140n) / 100n + 60_000n;
     const gas = buffered > 2_000_000n ? 2_000_000n : buffered;
 
+    // Params are built explicitly rather than spread, so the union never leaks in.
+    // Nonce is left to viem: an explicit pending read races under concurrency.
+    const write = {
+      address: sweeper,
+      abi: sweeperAbi,
+      functionName: "sweepERC20" as const,
+      args,
+      gas,
+      account,
+    };
+
     let hash: `0x${string}`;
     try {
-      hash = await wallet.writeContract({ ...sim.request, gas });
+      hash = await wallet.writeContract(write);
     } catch (err) {
       if (!/nonce/i.test((err as Error).message)) throw err;
-      hash = await wallet.writeContract({ ...sim.request, gas });
+      hash = await wallet.writeContract(write);
     }
 
     finishRun(owner, runId, hash);
